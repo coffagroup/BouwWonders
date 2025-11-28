@@ -235,162 +235,106 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- EmailJS SDK (laatste v3) -->
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
-  <script>
-    /*************************************************
-     * CONFIGURATIE – PAS DIT AAN VOOR LIVE GEBRUIK  *
-     *************************************************/
-    const EMAILJS_PUBLIC_KEY = 'VUL_JE_PUBLIC_KEY_IN';          // emailjs.init('publicKey')
-    const EMAILJS_SERVICE_ID = 'VUL_JE_SERVICE_ID_IN';          // bv. 'service_xxxxxxx'
-    const EMAILJS_TEMPLATE_ID = 'template_pws18bl';             // bestaand template ID
-    const ONTVANGER_EMAIL = 'info@bouwwonders.nl';              // mailto ontvanger
+<script>
+  const ONTVANGER_EMAIL = 'info@bouwwonders.nl';
 
-    // Init EmailJS
-    if(window.emailjs){ emailjs.init(EMAILJS_PUBLIC_KEY); }
+  // Jaar in footer
+  document.getElementById('jaar').textContent = new Date().getFullYear();
 
-    // Jaar in footer
-    document.getElementById('jaar').textContent = new Date().getFullYear();
+  // Prijsconfiguratie
+  const PRIJZEN = {
+    sausklaar:  { base:21.95, '0-20':23.95, '21-50':23.50, '51-100':23.05, '100+':21.95 },
+    behangklaar:{ base:19.90, '0-20':21.00, '21-50':20.55, '51-100':20.10, '100+':19.90 },
+    tegelklaar: { base:28.95, '0-20':28.95, '21-50':28.95, '51-100':28.95, '100+':28.95 },
+    buiten:     { base:63.95, '0-20':65.00, '21-50':64.55, '51-100':64.10, '100+':63.95 }
+  };
 
-    // Prijsconfiguratie
-    const PRIJZEN = {
-      sausklaar:  { base:21.95, '0-20':23.95, '21-50':23.50, '51-100':23.05, '100+':21.95 },
-      behangklaar:{ base:19.90, '0-20':21.00, '21-50':20.55, '51-100':20.10, '100+':19.90 },
-      tegelklaar: { base:28.95, '0-20':28.95, '21-50':28.95, '51-100':28.95, '100+':28.95 },
-      buiten:     { base:63.95, '0-20':65.00, '21-50':64.55, '51-100':64.10, '100+':63.95 }
-    };
-    const EXTRA_TOESLAG = 2.50; // baksteen binnen
-    const RANGE_M2 = { '0-20':15, '21-50':35, '51-100':75, '100+':120 };
+  const EXTRA_TOESLAG = 2.50;
+  const RANGE_M2 = { '0-20':15, '21-50':35, '51-100':75, '100+':120 };
 
-    // Toon / verberg specifiek m2 veld
-    const specRad = document.getElementById('m2_specifiek');
-    const specIn  = document.getElementById('m2_specifiek_input');
-    document.querySelectorAll('input[name="m2_range"]').forEach(r => {
-      r.addEventListener('change', () => {
-        const active = specRad.checked;
-        specIn.classList.toggle('d-none', !active);
-        specIn.required = active;
-        if(!active) specIn.value = '';
-      });
+  const form = document.getElementById('stucForm');
+  const specRad = document.getElementById('m2_specifiek');
+  const specIn  = document.getElementById('m2_specifiek_input');
+
+  // Toon / verberg specifiek veld
+  document.querySelectorAll('input[name="m2_range"]').forEach(r => {
+    r.addEventListener('change', () => {
+      const actief = specRad.checked;
+      specIn.classList.toggle('d-none', !actief);
+      specIn.required = actief;
+      if (!actief) specIn.value = '';
     });
+  });
 
-    // Form referentie
-    const form = document.getElementById('stucForm');
+  // Submit handler
+  form.addEventListener('submit', function(e){
+    e.preventDefault();
+    e.stopPropagation();
 
-    // Eenvoudige Bootstrap validatie
-    form.addEventListener('submit', (e) => {
-      if(!form.checkValidity()){
-        e.preventDefault();
-        e.stopPropagation();
-        form.classList.add('was-validated');
-      }
-    }, false);
+    if(!form.checkValidity()){
+      form.classList.add('was-validated');
+      return;
+    }
 
-    form.addEventListener('submit', async function(e){
-      e.preventDefault();
+    const fd = new FormData(form);
 
-      // Eigen extra validaties
-      const typeSel = form.querySelector('input[name="type"]:checked');
-      if(!typeSel){ alert('Selecteer het type stucwerk.'); return; }
-      const rangeSel = form.querySelector('input[name="m2_range"]:checked');
-      if(!rangeSel){ alert('Selecteer de oppervlakte.'); return; }
-      if(specRad.checked){
-        const val = parseFloat(specIn.value.replace(',', '.'));
-        if(!val || val <= 0){ alert('Voer een geldig specifiek m² in.'); return; }
-      }
+    // Validatie
+    const type = fd.get('type');
+    const range = fd.get('m2_range');
 
-      const fd = new FormData(form);
+    if (!type || !range) {
+      alert('Selecteer type stucwerk en oppervlakte.');
+      return;
+    }
 
-      // m² bepalen
-      let m2;
-      const m2Range = fd.get('m2_range');
-      if(m2Range === 'specifiek'){
-        m2 = parseFloat(specIn.value.replace(',', '.'));
-      } else {
-        m2 = RANGE_M2[m2Range];
-      }
+    // m2 bepalen
+    let m2 = range === 'specifiek'
+      ? parseFloat(specIn.value.replace(',', '.'))
+      : RANGE_M2[range];
 
-      // Prijs per m²
-      const t = fd.get('type');
-      const prijsConfig = PRIJZEN[t];
-      const prijsPerM2 = prijsConfig[m2Range] ?? prijsConfig.base;
+    if (!m2 || m2 <= 0) {
+      alert('Voer een geldig m² in.');
+      return;
+    }
 
-      // Toeslag alleen als baksteen + NIET buitenwerk
-      const ondergronden = fd.getAll('ondergrond');
-      const toeslag = (ondergronden.includes('baksteen') && t !== 'buiten') ? EXTRA_TOESLAG : 0;
+    // Prijs berekenen
+    const prijsConfig = PRIJZEN[type];
+    const prijsPerM2 = prijsConfig[range] ?? prijsConfig.base;
 
-      const totaal = ((prijsPerM2 + toeslag) * m2).toFixed(2);
+    const ondergronden = fd.getAll('ondergrond');
+    const toeslag = (ondergronden.includes('baksteen') && type !== 'buiten') ? EXTRA_TOESLAG : 0;
 
-      // Resultaat tonen
-      form.querySelector('#indicatieve_prijs_input').value = `€${totaal}`;
-      document.getElementById('result_prijs').textContent = `€${totaal}`;
-      document.getElementById('resultaat').classList.remove('d-none');
+    const totaal = ((prijsPerM2 + toeslag) * m2).toFixed(2);
 
-      // Verzamel multi-select waarden
-      const afwerkingSelect = document.getElementById('afwerking');
-      const afwerkingen = Array.from(afwerkingSelect.selectedOptions).map(o => o.value);
+    // Email samenstellen
+    const subject = encodeURIComponent('Nieuwe stucwerk aanvraag');
 
-      const templateParams = {
-        naam: fd.get('naam'),
-        telefoon: fd.get('telefoon'),
-        email: fd.get('email'),
-        adres: fd.get('adres') || '-',
-        type_stucwerk: t,
-        ondergrond: ondergronden.join(', ') || '-',
-        ruimte: fd.getAll('ruimte').join(', ') || '-',
-        m2: m2,
-        indicatieve_prijs: `€${totaal}`,
-        planning: fd.get('planning'),
-        extras: fd.getAll('extras').join(', ') || '-',
-        afwerking: afwerkingen.join(', ') || '-'
-      };
+    const body = encodeURIComponent(`
+Nieuwe stucwerk aanvraag
 
-      // EmailJS verzenden (best effort)
-      let emailJsOk = false;
-      if(window.emailjs && EMAILJS_PUBLIC_KEY.startsWith('VUL_') === false && EMAILJS_SERVICE_ID.startsWith('VUL_') === false){
-        try {
-          const res = await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, templateParams);
-          console.log('EmailJS verzonden', res.status, res.text);
-          emailJsOk = true;
-        } catch(err){
-          console.warn('EmailJS fout', err);
-        }
-      } else {
-        console.info('EmailJS niet geconfigureerd of keys nog placeholders. Mailto fallback wordt gebruikt.');
-      }
+Naam: ${fd.get('naam')}
+Telefoon: ${fd.get('telefoon')}
+Email: ${fd.get('email')}
+Adres: ${fd.get('adres') || '-'}
 
-      if(emailJsOk){
-        alert('Bedankt! We hebben uw aanvraag ontvangen en nemen spoedig contact op.');
-      } else {
-        // Fallback melding
-        alert('Bedankt! We proberen uw e-mailclient te openen. Als dit niet lukt, stuur ons dan handmatig een e-mail.');
-      }
+Type: ${type}
+Ondergrond: ${ondergronden.join(', ') || '-'}
+Ruimte: ${fd.getAll('ruimte').join(', ') || '-'}
+Afwerking: ${Array.from(document.getElementById('afwerking').selectedOptions).map(o => o.value).join(', ') || '-'}
 
-      // MAILTO fallback / extra kopie voor gebruiker
-      const subject = encodeURIComponent('Nieuwe stucwerk aanvraag');
-      const bodyLines = [
-        'Nieuwe aanvraag via de stucwerk rekentool:',
-        '',
-        `Naam: ${templateParams.naam}`,
-        `Telefoon: ${templateParams.telefoon}`,
-        `E-mail: ${templateParams.email}`,
-        `Adres: ${templateParams.adres}`,
-        `Type stucwerk: ${templateParams.type_stucwerk}`,
-        `Ondergrond: ${templateParams.ondergrond}`,
-        `Ruimte: ${templateParams.ruimte}`,
-        `Afwerking: ${templateParams.afwerking}`,
-        `m²: ${templateParams.m2}`,
-        `Indicatieve prijs: ${templateParams.indicatieve_prijs}`,
-        `Planning: ${templateParams.planning}`,
-        `Extra werkzaamheden: ${templateParams.extras}`,
-        '',
-        'Verstuurd vanaf de BouwWonders rekentool.'
-      ];
-      const body = encodeURIComponent(bodyLines.join('\n'));
+Oppervlakte: ${m2} m²
+Indicatieve prijs: €${totaal}
 
-      // Klein uitstel zodat UI update zichtbaar is
-      setTimeout(() => {
-        window.location.href = `mailto:${ONTVANGER_EMAIL}?subject=${subject}&body=${body}`;
-      }, 200);
-    });
-  </script>
+Planning: ${fd.get('planning')}
+Extra werkzaamheden: ${fd.getAll('extras').join(', ') || '-'}
+
+Verstuurd via BouwWonders rekentool
+`);
+
+    // MAILPROGRAMMA OPENEN
+    window.location.href = `mailto:${ONTVANGER_EMAIL}?subject=${subject}&body=${body}`;
+  });
+</script>
+
 </body>
 </html>
